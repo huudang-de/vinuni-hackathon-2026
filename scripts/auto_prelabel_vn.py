@@ -123,8 +123,9 @@ def process_dataset(
             continue
         h, w = img.shape[:2]
 
-        # 1. Run pretrained YOLO-seg for vehicles, persons, traffic lights
-        res = seg_model.predict(img, conf=conf, verbose=False)[0]
+        # 1. Run pretrained YOLO-seg at lower conf (0.15) to catch occluded 2-wheelers under raincoats
+        low_conf = min(conf, 0.15)
+        res = seg_model.predict(img, conf=low_conf, verbose=False)[0]
         pedestrians: List[Tuple[int, np.ndarray]] = []
         vehicles_2w: List[Tuple[int, np.ndarray]] = []  # cls 4 (moto) or 6 (bike)
         final_items: List[Tuple[int, np.ndarray]] = []
@@ -132,10 +133,15 @@ def process_dataset(
         if res.masks is not None and res.boxes is not None:
             masks_data = res.masks.data.cpu().numpy()
             cls_ids = res.boxes.cls.cpu().numpy().astype(int)
-            for m_raw, c_coco in zip(masks_data, cls_ids):
+            confs = res.boxes.conf.cpu().numpy()
+            for m_raw, c_coco, c_score in zip(masks_data, cls_ids, confs):
                 if c_coco not in COCO_TO_COMP:
                     continue
                 c_comp = COCO_TO_COMP[c_coco]
+                # Keep 2-wheelers & traffic lights at lower threshold; others at `conf`
+                min_req = 0.15 if c_comp in (4, 6, 10) else conf
+                if float(c_score) < min_req:
+                    continue
                 m_bin = cv2.resize(m_raw, (w, h), interpolation=cv2.INTER_LINEAR) > 0.5
                 if c_comp == 8:
                     pedestrians.append((c_comp, m_bin))
@@ -147,16 +153,15 @@ def process_dataset(
         # Merge overlapping Pedestrian (8) + Motorcycle (4) -> Motorcyclist (5)
         # or Pedestrian (8) + Bicycle (6) -> Cyclist (7)
         used_peds = set()
+        kernel = np.ones((35, 15), np.uint8)
         for v_cls, v_mask in vehicles_2w:
             merged_mask = v_mask.copy()
             has_rider = False
+            v_dilated = cv2.dilate(v_mask.astype(np.uint8), kernel, iterations=1) > 0
             for p_idx, (_, p_mask) in enumerate(pedestrians):
                 if p_idx in used_peds:
                     continue
-                # Expand vehicle mask slightly vertically to catch rider torso
-                kernel = np.ones((15, 7), np.uint8)
-                v_dilated = cv2.dilate(v_mask.astype(np.uint8), kernel, iterations=1) > 0
-                if mask_overlap_ratio(v_dilated, p_mask) > 0.25:
+                if mask_overlap_ratio(v_dilated, p_mask) > 0.10:
                     merged_mask = np.logical_or(merged_mask, p_mask)
                     used_peds.add(p_idx)
                     has_rider = True
