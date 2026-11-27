@@ -92,43 +92,6 @@ def load_yolo_boxes(txt_path: Path, img_w: int, img_h: int) -> List[List[float]]
     return boxes
 
 
-def deduplicate_masks(
-    items: List[Tuple[int, np.ndarray, float]],
-    iou_thr: float = 0.70,
-    contain_thr: float = 0.85,
-) -> List[Tuple[int, np.ndarray]]:
-    """Class-agnostic Mask NMS + nested duplicate suppression (e.g. Motorcycle inside Motorcyclist)."""
-    sorted_items = sorted(items, key=lambda x: x[2], reverse=True)
-    kept: List[Tuple[int, np.ndarray, int]] = []  # (cls_id, mask, area)
-
-    for cls_id, mask, _ in sorted_items:
-        area = int(mask.sum())
-        if area == 0:
-            continue
-        drop = False
-        for k_cls, k_mask, k_area in kept:
-            inter = int(np.logical_and(mask, k_mask).sum())
-            if inter == 0:
-                continue
-            union = area + k_area - inter
-            iou = inter / union if union > 0 else 0.0
-            contain = inter / min(area, k_area)
-
-            if iou > iou_thr:
-                drop = True
-                break
-            if cls_id == k_cls and contain > contain_thr:
-                drop = True
-                break
-            if {cls_id, k_cls} in ({4, 5}, {6, 7}) and contain > 0.80:
-                drop = True
-                break
-        if not drop:
-            kept.append((cls_id, mask, area))
-
-    return [(c, m) for c, m, _ in kept]
-
-
 def process_dataset(
     images_dir: Path,
     out_dir: Path,
@@ -163,9 +126,9 @@ def process_dataset(
         # 1. Run pretrained YOLO-seg at lower conf (0.15) to catch occluded 2-wheelers under raincoats
         low_conf = min(conf, 0.15)
         res = seg_model.predict(img, conf=low_conf, verbose=False)[0]
-        pedestrians: List[Tuple[int, np.ndarray, float]] = []
-        vehicles_2w: List[Tuple[int, np.ndarray, float]] = []  # cls 4 (moto) or 6 (bike)
-        raw_items: List[Tuple[int, np.ndarray, float]] = []
+        pedestrians: List[Tuple[int, np.ndarray]] = []
+        vehicles_2w: List[Tuple[int, np.ndarray]] = []  # cls 4 (moto) or 6 (bike)
+        final_items: List[Tuple[int, np.ndarray]] = []
 
         if res.masks is not None and res.boxes is not None:
             masks_data = res.masks.data.cpu().numpy()
@@ -175,42 +138,39 @@ def process_dataset(
                 if c_coco not in COCO_TO_COMP:
                     continue
                 c_comp = COCO_TO_COMP[c_coco]
-                score = float(c_score)
                 # Keep 2-wheelers & traffic lights at lower threshold; others at `conf`
                 min_req = 0.15 if c_comp in (4, 6, 10) else conf
-                if score < min_req:
+                if float(c_score) < min_req:
                     continue
                 m_bin = cv2.resize(m_raw, (w, h), interpolation=cv2.INTER_LINEAR) > 0.5
                 if c_comp == 8:
-                    pedestrians.append((c_comp, m_bin, score))
+                    pedestrians.append((c_comp, m_bin))
                 elif c_comp in (4, 6):
-                    vehicles_2w.append((c_comp, m_bin, score))
+                    vehicles_2w.append((c_comp, m_bin))
                 else:
-                    raw_items.append((c_comp, m_bin, score))
+                    final_items.append((c_comp, m_bin))
 
         # Merge overlapping Pedestrian (8) + Motorcycle (4) -> Motorcyclist (5)
         # or Pedestrian (8) + Bicycle (6) -> Cyclist (7)
         used_peds = set()
         kernel = np.ones((35, 15), np.uint8)
-        for v_cls, v_mask, v_score in vehicles_2w:
+        for v_cls, v_mask in vehicles_2w:
             merged_mask = v_mask.copy()
             has_rider = False
-            best_score = v_score
             v_dilated = cv2.dilate(v_mask.astype(np.uint8), kernel, iterations=1) > 0
-            for p_idx, (_, p_mask, p_score) in enumerate(pedestrians):
+            for p_idx, (_, p_mask) in enumerate(pedestrians):
                 if p_idx in used_peds:
                     continue
                 if mask_overlap_ratio(v_dilated, p_mask) > 0.10:
                     merged_mask = np.logical_or(merged_mask, p_mask)
                     used_peds.add(p_idx)
                     has_rider = True
-                    best_score = max(best_score, p_score) + 0.1  # prioritize merged riders
             target_cls = (5 if v_cls == 4 else 7) if has_rider else v_cls
-            raw_items.append((target_cls, merged_mask, best_score))
+            final_items.append((target_cls, merged_mask))
 
-        for p_idx, (p_cls, p_mask, p_score) in enumerate(pedestrians):
+        for p_idx, (p_cls, p_mask) in enumerate(pedestrians):
             if p_idx not in used_peds:
-                raw_items.append((p_cls, p_mask, p_score))
+                final_items.append((p_cls, p_mask))
 
         # 2. Convert existing bbox labels (e.g., Sign = 9) via SAM if provided
         if bbox_labels_dir is not None:
@@ -221,15 +181,14 @@ def process_dataset(
                     sam_res = sam_model.predict(img, bboxes=boxes, verbose=False)[0]
                     if sam_res.masks is not None:
                         for sm in sam_res.masks.data.cpu().numpy():
-                            raw_items.append((bbox_target_class, sm > 0.5, 1.0))
+                            final_items.append((bbox_target_class, sm > 0.5))
                 else:
                     for x1, y1, x2, y2 in boxes:
                         box_mask = np.zeros((h, w), dtype=bool)
                         box_mask[int(y1):int(y2), int(x1):int(x2)] = True
-                        raw_items.append((bbox_target_class, box_mask, 1.0))
+                        final_items.append((bbox_target_class, box_mask))
 
-        # 3. Mask-level NMS & nested duplicate suppression, then write YOLO-seg .txt
-        final_items = deduplicate_masks(raw_items)
+        # 3. Write YOLO-seg .txt and copy image
         lines = []
         for cls_id, m_bin in final_items:
             poly = mask_to_polygon(m_bin)
