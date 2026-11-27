@@ -12,7 +12,7 @@ Repository chính thức của đội thi (**Team Seed / `TEAM_ID = 1`**) cho b�
 | **Đặc thù cuộc thi** | **Data-Centric AI** — Cố định kiến trúc mô hình, chỉ tối ưu và cải thiện **Dữ liệu** |
 | **Mô hình cố định** | `yolo26n-seg` (`imgsz = 640`) |
 | **Thang điểm** | $\text{Điểm} = 100 \times \text{mask mAP@[.5:.95]}$ (trung bình trên 10 ngưỡng IoU từ `0.50` đến `0.95`) |
-| **Seed của đội (`TEAM_ID`)** | **`1`** *(Bắt buộc điền đúng số `1` vào ô `TEAM_ID` trong notebook huấn luyện)* |
+| **Seed của đội (`TEAM_ID`)** | **`12`** *(Bắt buộc điền đúng số `12` vào ô `TEAM_ID` trong notebook huấn luyện)* |
 | **Quy cách nộp bài** | Nộp file `.zip` ($\le 42\text{ MB}$) chứa **đúng 1 tệp `model.onnx`** (`yolo26n-seg`, `fp32`, `imgsz = 640`) xuất từ notebook mẫu |
 | **Giới hạn lượt nộp** | **Tối đa 20 lượt nộp**; chọn **tối đa 2 bài** tính điểm Private LB |
 | **Thời hạn (Giờ VN)** | Mở nộp: **09:00 ngày 27/11** $\rightarrow$ Đóng nộp: **10:30 ngày 28/11** (Thuyết trình: **11:30 ngày 28/11**) |
