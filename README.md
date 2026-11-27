@@ -17,6 +17,7 @@ Repository chính thức của đội thi (**Team Seed / `TEAM_ID = 1`**) cho b�
 | **Giới hạn lượt nộp** | **Tối đa 20 lượt nộp**; chọn **tối đa 2 bài** tính điểm Private LB |
 | **Thời hạn (Giờ VN)** | Mở nộp: **09:00 ngày 27/11** $\rightarrow$ Đóng nộp: **10:30 ngày 28/11** (Thuyết trình: **11:30 ngày 28/11**) |
 | **Dữ liệu bên ngoài** | **Được phép dùng Public Dataset** *(Bắt buộc ghi rõ nguồn trong báo cáo)* |
+| **Thành viên đội (3)** | `@huudang-de` (Pipeline & Train Lead), `@Tuan-Bach` (QC Lead & Hard Cases), `@hungvu208` (Rare Classes & SAM Refine) |
 
 ---
 
