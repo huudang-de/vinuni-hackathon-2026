@@ -104,8 +104,8 @@ Luồng làm việc gồm **2 bước đóng gói**:
 ### 5.1. Bảng ghi nhận Public Dataset (Bắt buộc có trong báo cáo)
 | STT | Tên Bộ dữ liệu Public | Nguồn / URL | Giấy phép | Số ảnh sử dụng | Các lớp được bổ sung | Cách chuẩn hóa về 11 lớp của BTC |
 | :-: | :--- | :--- | :---: | :-: | :--- | :--- |
-| 1 | *(Ghi tên dataset)* | `https://...` | Public / CC BY | ... | `1: Bus`, `3: Other vehicle`, `6: Bicycle`, `7: Cyclist`, `9: Sign`, `10: Traffic light` | Gán lại đầy đủ 11 lớp theo quy ước BTC + SAM refine polygon |
-| 2 | ... | ... | ... | ... | ... | ... |
+| 1 | **Vietnam Traffic Sign Detection** | `https://huggingface.co/datasets/star092304/Traffic-sign-detection-VietNam` | Public / Open | `1,500` (lọc trùng `cosine_sim <= 0.75`) | `9: Sign` + các phương tiện VN (`0, 1, 2, 4, 5, 8, 10`) | Map 82 lớp biển báo về `9: Sign` + cắt viền bằng `SAM 2`; gán tự động phương tiện bằng `yolo11x-seg` + gộp `5: Motorcyclist`, `7: Cyclist` + Mask NMS |
+| 2 | **COCO 2017 (`val2017` Street Subset)** | `https://cocodataset.org/` (`val2017.zip`) | CC BY 4.0 | `~900` | `0: Car`, `1: Bus`, `2: Truck`, `4: Motorcycle`, `5: Motorcyclist`, `6: Bicycle`, `7: Cyclist`, `8: Pedestrian`, `9: Sign`, `10: Traffic light` | Lọc riêng ảnh giao thông; map ID về 11 lớp BTC; tự động gộp `person + motorcycle/bicycle` thành `5/7`; lọc bỏ mask `< 64 px` |
 
 ### 5.2. Khung Slide Thuyết trình Giải pháp (Chuẩn bị trước 11:00 ngày 28/11)
 1. **Slide 1 — Phân tích Bài toán & EDA:** Thống kê mất cân bằng lớp ban đầu và các lỗi nhãn phát hiện được trong tập gốc.
