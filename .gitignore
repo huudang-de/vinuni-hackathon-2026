@@ -1,0 +1,11 @@
+# Ignore raw/processed datasets, model weights, and submission archives
+data_raw/
+dataset/
+*.zip
+*.onnx
+*.pt
+runs/
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db
