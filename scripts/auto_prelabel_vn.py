@@ -205,12 +205,12 @@ def main() -> None:
     parser.add_argument("--bbox-labels-dir", type=Path, default=None)
     parser.add_argument("--bbox-target-class", type=int, default=9, help="Target class ID for bbox_labels_dir (default: 9=Sign)")
     parser.add_argument("--seg-model", type=str, default="yolo11x-seg.pt")
-    parser.add_argument("--sam-model", type=str, default="sam2_b.pt", help="Set empty '' to skip SAM")
+    parser.add_argument("--sam-model", type=str, default="sam2_b.pt", help="Set 'none' to skip SAM")
     parser.add_argument("--max-images", type=int, default=1500)
     parser.add_argument("--conf", type=float, default=0.35)
     args = parser.parse_args()
 
-    sam_name = args.sam_model if args.sam_model else None
+    sam_name = None if not args.sam_model or args.sam_model.lower() == "none" else args.sam_model
     process_dataset(
         images_dir=args.images_dir,
         out_dir=args.out_dir,
