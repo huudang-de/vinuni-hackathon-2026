@@ -29,6 +29,11 @@ from typing import Dict, List, Tuple
 import cv2
 import numpy as np
 
+try:
+    from scripts.geometry_rules import is_rider_on_vehicle, validate_polygon_area_640
+except ImportError:
+    from geometry_rules import is_rider_on_vehicle, validate_polygon_area_640
+
 # COCO category_id -> Competition class_id
 COCO_CAT_TO_COMP: Dict[int, int] = {
     1: 8,   # person -> Pedestrian (merged into 5/7 if riding)
@@ -152,15 +157,13 @@ def build_coco_traffic(coco_json: Path, images_dir: Path, out_dir: Path, max_ima
 
         # Merge person + motorcycle -> 5: Motorcyclist, person + bicycle -> 7: Cyclist
         used_peds = set()
-        kernel = np.ones((max(9, h // 40), max(5, w // 80)), np.uint8)
         for v_cls, v_mask in two_wheelers:
             merged = v_mask.copy()
             has_rider = False
-            v_dil = cv2.dilate(v_mask.astype(np.uint8), kernel, iterations=1) > 0
             for p_idx, p_mask in enumerate(peds):
                 if p_idx in used_peds:
                     continue
-                if overlap_min_ratio(v_dil, p_mask) > 0.15:
+                if is_rider_on_vehicle(p_mask, v_mask):
                     merged = np.logical_or(merged, p_mask)
                     used_peds.add(p_idx)
                     has_rider = True

@@ -29,6 +29,11 @@ from typing import List, Tuple
 import cv2
 import numpy as np
 
+try:
+    from scripts.geometry_rules import clip_sign_pole, is_rider_on_vehicle, validate_polygon_area_640
+except ImportError:
+    from geometry_rules import clip_sign_pole, is_rider_on_vehicle, validate_polygon_area_640
+
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".bmp", ".webp"}
 
 # COCO class ID -> Competition 11-class ID (preliminary mapping before rider merge)
@@ -151,17 +156,15 @@ def process_dataset(
                     final_items.append((c_comp, m_bin))
 
         # Merge overlapping Pedestrian (8) + Motorcycle (4) -> Motorcyclist (5)
-        # or Pedestrian (8) + Bicycle (6) -> Cyclist (7)
+        # or Pedestrian (8) + Bicycle (6) -> Cyclist (7) using strict rider posture check
         used_peds = set()
-        kernel = np.ones((35, 15), np.uint8)
         for v_cls, v_mask in vehicles_2w:
             merged_mask = v_mask.copy()
             has_rider = False
-            v_dilated = cv2.dilate(v_mask.astype(np.uint8), kernel, iterations=1) > 0
             for p_idx, (_, p_mask) in enumerate(pedestrians):
                 if p_idx in used_peds:
                     continue
-                if mask_overlap_ratio(v_dilated, p_mask) > 0.10:
+                if is_rider_on_vehicle(p_mask, v_mask):
                     merged_mask = np.logical_or(merged_mask, p_mask)
                     used_peds.add(p_idx)
                     has_rider = True
@@ -181,7 +184,10 @@ def process_dataset(
                     sam_res = sam_model.predict(img, bboxes=boxes, verbose=False)[0]
                     if sam_res.masks is not None:
                         for sm in sam_res.masks.data.cpu().numpy():
-                            final_items.append((bbox_target_class, sm > 0.5))
+                            sm_bin = sm > 0.5
+                            if bbox_target_class == 9:
+                                sm_bin = clip_sign_pole(sm_bin)
+                            final_items.append((bbox_target_class, sm_bin))
                 else:
                     for x1, y1, x2, y2 in boxes:
                         box_mask = np.zeros((h, w), dtype=bool)
@@ -192,7 +198,7 @@ def process_dataset(
         lines = []
         for cls_id, m_bin in final_items:
             poly = mask_to_polygon(m_bin)
-            if len(poly) >= 6:
+            if validate_polygon_area_640(poly):
                 coord_str = " ".join(f"{v:.6f}" for v in poly)
                 lines.append(f"{cls_id} {coord_str}")
 
